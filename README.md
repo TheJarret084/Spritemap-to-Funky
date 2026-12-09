@@ -1,11 +1,20 @@
 # Spritemap to Funky
 
+[![CI](https://github.com/TheJarret084/Spritemap-to-Funky/actions/workflows/ci.yml/badge.svg)](https://github.com/TheJarret084/Spritemap-to-Funky/actions/workflows/ci.yml)
+[![Release](https://github.com/TheJarret084/Spritemap-to-Funky/actions/workflows/release.yml/badge.svg)](https://github.com/TheJarret084/Spritemap-to-Funky/actions/workflows/release.yml)
+
 Herramienta para convertir exportaciones de spritemap/timeline en assets listos para workflows tipo Friday Night Funkin'. El repo incluye:
 
 - Una app de escritorio en C++ con SDL2 + Dear ImGui.
 - Una edición Android en Haxe/OpenFL.
 - Exportación de frames PNG por animación.
 - Exportación opcional a `.ase` usando Aseprite CLI.
+
+> **Estado actual:** la app de escritorio fue portada a **Rust + UI web local**
+> y vive en [`app/`](./app). Su documentación, build, CLI, protocolo JSON y
+> workflows de CI/release están en [`app/README.md`](./app/README.md). El resto
+> de este README describe la versión C++ original (conservada en
+> `app/legacy_cpp/`).
 
 Licencia: MIT.
 

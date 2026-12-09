@@ -1,0 +1,27 @@
+[package]
+name = "spritemap_to_funky"
+version = "0.2.0"
+edition = "2021"
+description = "Convierte exportaciones de spritemap/timeline en assets para Friday Night Funkin'"
+license = "MIT"
+
+[lib]
+name = "spritemap_funky"
+path = "src/lib.rs"
+
+[[bin]]
+name = "spritemap_funky"
+path = "src/main.rs"
+
+[[bin]]
+name = "spritemap_export"
+path = "src/bin/spritemap_export.rs"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 2
+lto = "thin"

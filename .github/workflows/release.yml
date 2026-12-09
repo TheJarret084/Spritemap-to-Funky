@@ -3,71 +3,108 @@ name: Release
 on:
   push:
     tags:
-      - 'v-pc*'
+      - "v-pc*"
+  workflow_dispatch:
 
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
+    name: Build ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - name: Linux x64
+            os: ubuntu-latest
+            artifact: linux-x64
+          - name: Windows x64
+            os: windows-latest
+            artifact: windows-x64
+
+    defaults:
+      run:
+        working-directory: app
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install CMake
-        uses: lukka/get-cmake@latest
+      - name: Instalar Rust
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Install deps (Linux)
+      - name: Cache de Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+
+      - name: Tests
+        run: cargo test --all-targets --locked
+
+      - name: Build + empaquetar (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake pkg-config libsdl2-dev
+          bash build_Unix.sh
+          bash package_release.sh
 
-      - name: Build + package (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          chmod +x build_Unix.sh package_release.sh
-          ./build_Unix.sh
-          ./package_release.sh
-
-      - name: Setup vcpkg (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          git clone https://github.com/microsoft/vcpkg
-          ./vcpkg/bootstrap-vcpkg.bat
-          "VCPKG_ROOT=$PWD/vcpkg" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-
-      - name: Build + package (Windows)
+      - name: Build + empaquetar (Windows)
         if: runner.os == 'Windows'
         shell: cmd
         run: |
           call build_windows.bat
+          if errorlevel 1 exit /b 1
           call package_release_windows.bat
+          if errorlevel 1 exit /b 1
 
-      - name: Upload artifacts
+      - name: Verificar paquete
+        shell: bash
+        run: |
+          ls -l dist
+          test -n "$(find dist -type f \( -name '*.tar.gz' -o -name '*.zip' \) -print -quit)"
+
+      - name: Smoke test del paquete (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          PKG="$RUNNER_TEMP/stf-pkg"
+          rm -rf "$PKG" && mkdir -p "$PKG"
+          tar -xzf dist/*.tar.gz -C "$PKG" --strip-components=1
+          python3 tests/smoke_ui.py --app-dir "$PKG" --data-dir "$PWD/source_test"
+
+      - name: Subir artifact
         uses: actions/upload-artifact@v4
         with:
-          name: build-${{ matrix.os }}
+          name: Spritemap_to_Funky-${{ matrix.artifact }}
           path: |
-            dist/*.tar.gz
-            dist/*.zip
+            app/dist/*.tar.gz
+            app/dist/*.zip
+          if-no-files-found: error
+          retention-days: 14
 
   release:
+    name: Publicar release
+    if: startsWith(github.ref, 'refs/tags/v-pc')
     needs: build
     runs-on: ubuntu-latest
-    steps:
-      - name: Download artifacts
-        uses: actions/download-artifact@v4
 
-      - name: Create GitHub Release
+    steps:
+      - name: Descargar artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Listar archivos
+        run: find artifacts -maxdepth 3 -type f
+
+      - name: Crear release
         uses: softprops/action-gh-release@v2
         with:
+          generate_release_notes: true
           files: |
-            build-ubuntu-latest/*.tar.gz
-            build-windows-latest/*.zip
+            artifacts/**/*.tar.gz
+            artifacts/**/*.zip

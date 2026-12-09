@@ -1,0 +1,9 @@
+/target/
+/build/
+/dist/
+/ui/.work/
+__pycache__/
+*.pyc
+
+# El patron global "bin" del repo ignoraria el binario auxiliar de Cargo.
+!/src/bin/

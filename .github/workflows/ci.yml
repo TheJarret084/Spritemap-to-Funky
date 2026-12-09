@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    paths:
+      - "app/**"
+      - ".github/workflows/ci.yml"
+  pull_request:
+    paths:
+      - "app/**"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    defaults:
+      run:
+        working-directory: app
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Instalar Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache de Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app
+
+      - name: Formato
+        if: runner.os == 'Linux'
+        run: cargo fmt --all -- --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Tests
+        run: cargo test --all-targets --locked
+
+      - name: Build release
+        run: cargo build --release --locked
+
+      - name: Empaquetar (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          bash package_release.sh
+          tar -tzf dist/*.tar.gz > /dev/null
+
+      - name: Smoke test del paquete (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          PKG="$RUNNER_TEMP/stf-pkg"
+          rm -rf "$PKG" && mkdir -p "$PKG"
+          tar -xzf dist/*.tar.gz -C "$PKG" --strip-components=1
+          python3 tests/smoke_ui.py --app-dir "$PKG" --data-dir "$PWD/source_test"
+
+      - name: Empaquetar (Windows)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call package_release_windows.bat
+          if errorlevel 1 exit /b 1
+          if not exist "dist\Spritemap_to_Funky-windows-x64.zip" exit /b 1
+
+      - name: Sintaxis Python
+        if: runner.os == 'Linux'
+        run: python3 -m py_compile ui/server.py tests/smoke_ui.py
+
+      - name: Smoke test de la UI (Linux)
+        if: runner.os == 'Linux'
+        run: python3 tests/smoke_ui.py --binary target/release/spritemap_funky

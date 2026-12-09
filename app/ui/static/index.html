@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spritemap to Funky</title>
+  <link rel="icon" href="/assets/icon.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/assets/icon.png" alt="">
+      <div>
+        <h1 data-i18n="app_title">Spritemap to Funky</h1>
+        <p class="subtitle" data-i18n="app_subtitle">Backend Rust · UI web local</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <label class="lang">
+        <span data-i18n="menu_language">Idioma</span>
+        <select id="langSelect">
+          <option value="es">Español</option>
+          <option value="en">English</option>
+        </select>
+      </label>
+      <button id="btnReset" class="ghost" data-i18n="btn_reset">Limpiar</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="card-head">
+        <h2 data-i18n="section_inputs">Entradas</h2>
+        <span class="hint" data-i18n="hint_inputs">Sube una carpeta o carga archivos sueltos.</span>
+      </div>
+
+      <div class="row wrap">
+        <button id="btnFolder" class="primary" data-i18n="open_folder">Abrir carpeta</button>
+        <button id="btnFiles" data-i18n="open_files">Abrir archivos</button>
+        <input type="file" id="dirInput" webkitdirectory directory multiple hidden>
+        <input type="file" id="fileInput" multiple hidden>
+        <span class="divider"></span>
+        <input type="text" id="localPath" class="grow" data-i18n-placeholder="local_path_placeholder" placeholder="/ruta/al/proyecto (opcional)">
+        <button id="btnScan" data-i18n="scan">Escanear</button>
+      </div>
+
+      <div id="paths" class="paths"></div>
+    </section>
+
+    <div class="columns">
+      <section class="card">
+        <div class="card-head">
+          <h2 data-i18n="section_anims">Animaciones</h2>
+          <span id="animCount" class="hint"></span>
+        </div>
+        <div class="row wrap">
+          <input type="text" id="filter" class="grow" data-i18n-placeholder="label_filter" placeholder="Filtro">
+          <button id="btnAll" data-i18n="button_all">Seleccionar todo</button>
+          <button id="btnNone" data-i18n="button_none">Deseleccionar todo</button>
+        </div>
+        <div id="animList" class="anim-list">
+          <p class="empty" data-i18n="hint_no_anims">Sin animaciones todavía. Carga un proyecto para empezar.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2 data-i18n="section_preview">Preview</h2>
+          <span id="previewInfo" class="hint"></span>
+        </div>
+        <div id="preview" class="preview">
+          <span data-i18n="text_no_preview">Sin preview cargado.</span>
+        </div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 data-i18n="section_export">Exportar</h2>
+        <span class="hint" data-i18n="hint_export">La salida se guarda dentro de ui/.work y se puede descargar en ZIP.</span>
+      </div>
+
+      <div class="form-grid">
+        <label for="outDir" data-i18n="label_out">Salida</label>
+        <input type="text" id="outDir" value="out">
+
+        <span data-i18n="label_outputs">Salidas</span>
+        <div class="checks">
+          <label><input type="checkbox" id="exportFrames" checked> <span data-i18n="label_export_frames">Exportar frames PNG</span></label>
+          <label><input type="checkbox" id="exportAse"> <span data-i18n="label_export_ase">Exportar .ase</span></label>
+        </div>
+
+        <label for="aseprite" data-i18n="label_aseprite_cli">Aseprite CLI</label>
+        <input type="text" id="aseprite" value="aseprite">
+      </div>
+
+      <div class="row wrap">
+        <button id="btnExport" class="primary" data-i18n="btn_export">Exportar</button>
+        <a id="btnDownload" class="button secondary hidden" href="#" data-i18n="btn_download">Descargar ZIP</a>
+      </div>
+
+      <div id="progressWrap" class="progress-wrap hidden">
+        <div class="progress"><div id="progressBar" class="progress-bar"></div></div>
+        <div id="progressText" class="hint"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2 data-i18n="section_log">Log</h2>
+      </div>
+      <pre id="log" class="log"></pre>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
