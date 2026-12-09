@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::io::{BufRead, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
@@ -24,13 +24,28 @@ struct JobState {
 
 pub struct ServerState {
     job: Arc<Mutex<JobState>>,
+    work_dir: Option<PathBuf>,
 }
 
 impl Default for ServerState {
     fn default() -> Self {
         Self {
             job: Arc::new(Mutex::new(JobState::default())),
+            work_dir: None,
         }
+    }
+}
+
+impl ServerState {
+    pub fn with_work_dir(work_dir: impl Into<PathBuf>) -> Self {
+        Self {
+            work_dir: Some(work_dir.into()),
+            ..Self::default()
+        }
+    }
+
+    pub fn work_dir(&self) -> Option<&Path> {
+        self.work_dir.as_deref()
     }
 }
 
@@ -146,6 +161,24 @@ fn preview(atlas_json: &str, atlas_png: &str) -> Value {
     }
 }
 
+fn resolve_out_dir(out_dir: &str, work_dir: Option<&Path>) -> String {
+    let trimmed = out_dir.trim();
+    let fallback = "out";
+    let raw = if trimmed.is_empty() {
+        fallback
+    } else {
+        trimmed
+    };
+    let path = PathBuf::from(raw);
+    if path.is_absolute() {
+        return path.to_string_lossy().to_string();
+    }
+    match work_dir {
+        Some(base) => base.join(path).to_string_lossy().to_string(),
+        None => path.to_string_lossy().to_string(),
+    }
+}
+
 fn start_export(req: &Value, state: &ServerState) -> Result<Value, String> {
     let animation_path = first_str(req, &["anim_json", "animation_path", "animation"]);
     let atlas_path = first_str(req, &["atlas_json", "atlas_path", "atlas"]);
@@ -187,9 +220,7 @@ fn start_export(req: &Value, state: &ServerState) -> Result<Value, String> {
         temp_xml = Some(temp);
     }
 
-    if out_dir.is_empty() {
-        out_dir = "out".to_string();
-    }
+    out_dir = resolve_out_dir(&out_dir, state.work_dir());
 
     {
         let mut job = state
@@ -212,7 +243,7 @@ fn start_export(req: &Value, state: &ServerState) -> Result<Value, String> {
     let export_req = ExportRequest {
         animation_path,
         atlas_path,
-        out_dir,
+        out_dir: out_dir.clone(),
         xml_path,
         aseprite_path,
         export_ase,
@@ -249,7 +280,7 @@ fn start_export(req: &Value, state: &ServerState) -> Result<Value, String> {
         }
     });
 
-    Ok(json!({ "started": true }))
+    Ok(json!({ "started": true, "out_dir": out_dir }))
 }
 
 fn export_status(state: &ServerState) -> Result<Value, String> {
@@ -280,11 +311,9 @@ fn load_lang(req: &Value) -> Result<Value, String> {
     Ok(json!({ "strings": map }))
 }
 
-fn handle(req: &Value, state: &ServerState) -> Value {
-    let id = req.get("id").cloned().unwrap_or(Value::Null);
-    let cmd = req.get("cmd").and_then(Value::as_str).unwrap_or("");
-
-    let result: Result<Value, String> = match cmd {
+/// Ejecuta un comando del protocolo JSON.
+pub fn handle_command(cmd: &str, req: &Value, state: &ServerState) -> Result<Value, String> {
+    match cmd {
         "ping" => Ok(json!({
             "pong": true,
             "version": env!("CARGO_PKG_VERSION"),
@@ -330,9 +359,14 @@ fn handle(req: &Value, state: &ServerState) -> Value {
         "export_status" => export_status(state),
         "lang" => load_lang(req),
         _ => Err(format!("comando desconocido: {}", cmd)),
-    };
+    }
+}
 
-    reply(id, result)
+/// Envuelve un request JSON (con id/cmd) en una respuesta JSON.
+pub fn handle_request(req: &Value, state: &ServerState) -> Value {
+    let id = req.get("id").cloned().unwrap_or(Value::Null);
+    let cmd = req.get("cmd").and_then(Value::as_str).unwrap_or("");
+    reply(id, handle_command(cmd, req, state))
 }
 
 /// Servidor JSON por líneas (una petición por línea, una respuesta por línea).
@@ -352,7 +386,7 @@ pub fn run_server() -> i32 {
         }
 
         let response = match serde_json::from_str::<Value>(line) {
-            Ok(request) => handle(&request, &state),
+            Ok(request) => handle_request(&request, &state),
             Err(e) => reply(Value::Null, Err(format!("json inválido: {}", e))),
         };
 

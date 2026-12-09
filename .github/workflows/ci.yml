@@ -64,13 +64,14 @@ jobs:
           bash package_release.sh
           tar -tzf dist/*.tar.gz > /dev/null
 
-      - name: Smoke test del paquete (Linux)
+      - name: Smoke tests del paquete (Linux)
         if: runner.os == 'Linux'
         run: |
           PKG="$RUNNER_TEMP/stf-pkg"
           rm -rf "$PKG" && mkdir -p "$PKG"
           tar -xzf dist/*.tar.gz -C "$PKG" --strip-components=1
           python3 tests/smoke_ui.py --app-dir "$PKG" --data-dir "$PWD/source_test"
+          python3 tests/smoke_ui.py --runner embedded --binary "$PKG/spritemap_funky" --app-dir "$PKG" --data-dir "$PWD/source_test"
 
       - name: Empaquetar (Windows)
         if: runner.os == 'Windows'
@@ -87,3 +88,7 @@ jobs:
       - name: Smoke test de la UI (Linux)
         if: runner.os == 'Linux'
         run: python3 tests/smoke_ui.py --binary target/release/spritemap_funky
+
+      - name: Smoke test de la UI embebida (Linux)
+        if: runner.os == 'Linux'
+        run: python3 tests/smoke_ui.py --runner embedded --binary target/release/spritemap_funky

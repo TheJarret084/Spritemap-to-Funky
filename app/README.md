@@ -4,17 +4,16 @@
 [![Release](https://github.com/TheJarret084/Spritemap-to-Funky/actions/workflows/release.yml/badge.svg)](https://github.com/TheJarret084/Spritemap-to-Funky/actions/workflows/release.yml)
 
 Este directorio contiene el port del proyecto original (C++ + SDL2 + Dear ImGui)
-a un **backend en Rust** con una **UI web local** servida por un puente en
-Python (solo librería estándar).
+a un **backend en Rust** con una **UI web local incluida en el mismo ejecutable**.
 
-La idea es que el núcleo sea fácil de mantener y de conectar: cualquier UI
-(web, escritorio, script, etc.) puede hablar con el binario Rust mediante
-JSON por líneas. La UI incluida es solo una capa delgada sobre ese protocolo.
+La forma más fácil de usarlo es un solo binario: `spritemap_funky ui`.
+También conserva el modo CLI y el servidor JSON por líneas para integraciones.
+El puente Python (`ui/server.py`) queda como opción alternativa/legacy.
 
 ## Requisitos
 
 - Rust / Cargo (probado con Rust 1.100).
-- Python 3.10 o superior (sin dependencias externas).
+- Opcional: Python 3.10+ solo si quieres usar el puente `ui/server.py`.
 - Opcional: Aseprite CLI para exportar `.ase`.
 
 ## Compilar
@@ -41,30 +40,51 @@ En Termux el almacenamiento compartido (`/storage/...`) suele estar montado
 sin permiso de ejecución. `build_Unix.sh` detecta Termux y compila en
 `$PREFIX/tmp/spritemap-to-funky-target` para que el binario se pueda ejecutar.
 
-## Ejecutar la UI
+## Ejecutar la UI (un solo ejecutable)
+
+La forma fácil (no necesita Python ni carpeta `ui/`):
 
 ```bash
-cd app
+# paquete de release (binario junto a este README)
+./spritemap_funky ui
+
+# árbol de desarrollo: usa el binario compilado
+cargo run --release -- ui
+# o
+./target/release/spritemap_funky ui
+```
+
+En Termux el binario se compila en `$PREFIX/tmp/spritemap-to-funky-target`:
+
+```bash
+"$PREFIX/tmp/spritemap-to-funky-target/release/spritemap_funky" ui
+```
+
+También puedes usar el lanzador, que busca el binario y cae al puente Python
+si no lo encuentra:
+
+```bash
 bash run_ui.sh
 ```
 
-o directamente:
+Opciones:
+
+```bash
+spritemap_funky ui --host 127.0.0.1 --port 8765 --no-browser --work-dir ./work
+```
+
+Abre `http://127.0.0.1:8765/`. La UI (HTML/CSS/JS) va embebida en el binario y
+la salida se guarda en el directorio de trabajo (`$TMPDIR/spritemap-to-funky-work`
+por defecto, o el que pases con `--work-dir`).
+
+### Modo alternativo (puente Python)
+
+Sigue disponible para compatibilidad/debug:
 
 ```bash
 python3 ui/server.py
-```
-
-Abre `http://127.0.0.1:8765/` (se abre solo en el navegador salvo que uses
-`--no-browser`). Si usas un paquete de release, `server.py` detecta
-automáticamente el binario que está junto a la carpeta `ui/`; si lo extraes en
-un almacenamiento sin permiso de ejecución (típico en Termux `/storage`),
-extráelo en `$HOME` o define `SPRITEMAP_FUNKY_BIN`. Opciones:
-
-```
---port 8765     puerto inicial (si está ocupado busca el siguiente)
---host 127.0.0.1
---no-browser
---keep-work     no borra ui/.work al iniciar
+# o
+bash run_ui.sh
 ```
 
 ### Qué hace la UI
@@ -79,7 +99,9 @@ extráelo en `$HOME` o define `SPRITEMAP_FUNKY_BIN`. Opciones:
 - Descarga la salida como ZIP.
 - Idiomas: Español / English (`assets/lang/*.xml`).
 
-La salida se guarda en `app/ui/.work/out/...` y se puede descargar desde la UI.
+La salida se guarda en el directorio de trabajo (`ui/.work/...` en el puente
+Python, o `--work-dir` en el modo de un solo ejecutable) y se puede descargar
+desde la UI.
 
 ## CLI
 
@@ -91,12 +113,14 @@ El crate produce dos binarios equivalentes:
 Uso:
 
 ```bash
+spritemap_funky ui
 spritemap_funky <Animation.json> <spritemap1.json> [out_dir] [anims.xml]
 spritemap_funky export <Animation.json> <spritemap1.json> [out_dir] [anims.xml]
 spritemap_funky serve
 ```
 
-`serve` inicia el protocolo JSON por stdin/stdout que usa la UI.
+`ui` abre la interfaz web embebida (un solo ejecutable). `serve` inicia el
+protocolo JSON por stdin/stdout para integraciones.
 
 Ejemplo:
 
@@ -111,10 +135,17 @@ spritemap_export source_test/sprite/gf/Animation.json \
 ```bash
 cd app
 cargo test --all-targets
+
+# UI embebida (recomendado)
+python3 tests/smoke_ui.py --runner embedded --binary target/release/spritemap_funky
+
+# Puente Python
 python3 tests/smoke_ui.py        # requiere cargo build --release
 
 # También se puede probar un paquete ya extraído:
-python3 tests/smoke_ui.py --app-dir /ruta/Spritemap_to_Funky-linux-x64 \
+python3 tests/smoke_ui.py --runner embedded \
+  --binary /ruta/Spritemap_to_Funky-linux-x64/spritemap_funky \
+  --app-dir /ruta/Spritemap_to_Funky-linux-x64 \
   --data-dir /ruta/app/source_test
 ```
 
@@ -122,15 +153,17 @@ python3 tests/smoke_ui.py --app-dir /ruta/Spritemap_to_Funky-linux-x64 \
   error cuando falta el atlas PNG.
 - `tests/scan_test.rs`: escaneo del proyecto de prueba, prioridad de
   `anims.json`, XML temporal y utilidades.
-- `tests/smoke_ui.py`: levanta la UI HTTP, escanea `source_test/sprite/gf`,
-  genera el preview, exporta un frame y descarga el ZIP.
+- `tests/smoke_ui.py`: levanta la UI, sube archivos por multipart, escanea
+  `source_test`, genera el preview, exporta un frame y descarga el ZIP. Con
+  `--runner embedded` prueba la UI incluida en el binario; sin ese flag prueba
+  el puente `ui/server.py`.
 
 ## CI y releases (GitHub Actions)
 
-- `.github/workflows/ci.yml`: se ejecuta en push a `main` y en pull requests
-  que toquen `app/**`. Corre `fmt`, `clippy`, tests, build release y
-  empaquetado en Linux y Windows; en Linux además valida Python y hace el
-  smoke test HTTP.
+- `.github/workflows/ci.yml`: se ejecuta en push y pull requests que toquen
+  `app/**`. Corre `fmt`, `clippy`, tests, build release y empaquetado en Linux
+  y Windows; en Linux además valida Python y hace smoke tests del puente y de
+  la UI embebida (incluido el paquete extraído).
 - `.github/workflows/release.yml`: se ejecuta al empujar un tag `v-pc*`
   (por ejemplo `v-pc0.2.0`) o manualmente desde Actions. Compila y empaqueta
   Linux/Windows, sube los artifacts y crea el release con los `.tar.gz`/`.zip`.
@@ -206,14 +239,15 @@ app/
     exporter_ase.rs   exportación .ase vía Aseprite CLI
     animlist.rs       detección de proyecto y listas de animaciones
     i18n.rs           carga de assets/lang/*.xml
-    api.rs            servidor JSON por líneas
+    api.rs            comandos JSON y servidor por líneas
+    web.rs            UI web embebida (HTTP + estáticos + upload/ZIP)
     cli.rs            CLI compartida
     main.rs           binario spritemap_funky
     bin/              binario spritemap_export
   ui/
-    server.py         puente HTTP <-> Rust (stdlib)
-    static/           HTML/CSS/JS de la UI
-    .work/            archivos subidos y salidas (ignorado por git)
+    server.py         puente HTTP alternativo (stdlib, opcional)
+    static/           HTML/CSS/JS embebidos en el binario al compilar
+    .work/            archivos subidos y salidas del puente Python
   tests/
     export_test.rs    pruebas de exportación
     scan_test.rs      pruebas de escaneo/parseo
@@ -230,6 +264,9 @@ Los workflows viven en `.github/workflows/` del repositorio (`ci.yml` y
 
 - Se eliminó la dependencia de SDL2/Dear ImGui; el render se hace a imagen y
   la UI es web.
+- La UI web y los assets se embeben en el binario Rust: `spritemap_funky ui`
+  funciona sin Python ni archivos externos. El puente `ui/server.py` queda como
+  alternativa para desarrollo/integraciones.
 - El render usa `image` (Rust) para leer/escribir PNG.
 - La exportación `.ase` captura stdout/stderr de Aseprite para no contaminar
   el protocolo JSON.

@@ -68,13 +68,14 @@ jobs:
           ls -l dist
           test -n "$(find dist -type f \( -name '*.tar.gz' -o -name '*.zip' \) -print -quit)"
 
-      - name: Smoke test del paquete (Linux)
+      - name: Smoke tests del paquete (Linux)
         if: runner.os == 'Linux'
         run: |
           PKG="$RUNNER_TEMP/stf-pkg"
           rm -rf "$PKG" && mkdir -p "$PKG"
           tar -xzf dist/*.tar.gz -C "$PKG" --strip-components=1
           python3 tests/smoke_ui.py --app-dir "$PKG" --data-dir "$PWD/source_test"
+          python3 tests/smoke_ui.py --runner embedded --binary "$PKG/spritemap_funky" --app-dir "$PKG" --data-dir "$PWD/source_test"
 
       - name: Subir artifact
         uses: actions/upload-artifact@v4

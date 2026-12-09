@@ -16,6 +16,7 @@ pub mod parser;
 pub mod render;
 pub mod types;
 pub mod utils;
+pub mod web;
 
 pub use exporter::{run_export, ExportRequest};
 pub use types::{

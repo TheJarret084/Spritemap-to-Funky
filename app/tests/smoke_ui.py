@@ -4,6 +4,7 @@
 Uso:
     python3 tests/smoke_ui.py
     python3 tests/smoke_ui.py --binary target/release/spritemap_funky
+    python3 tests/smoke_ui.py --runner embedded --binary target/release/spritemap_funky
     python3 tests/smoke_ui.py --app-dir /ruta/al/paquete --data-dir /ruta/source_test
     python3 tests/smoke_ui.py --keep-work
 
@@ -23,6 +24,7 @@ import sys
 import tempfile
 import time
 import traceback
+import uuid
 from pathlib import Path
 from urllib.error import URLError
 from urllib.parse import quote
@@ -54,6 +56,32 @@ def get(base: str, path: str, timeout: float = 120):
         return response.status, response.read(), dict(response.headers)
 
 
+def multipart_upload(base: str, files: list[tuple[str, Path]], timeout: float = 180) -> dict:
+    boundary = "----stf" + uuid.uuid4().hex
+    body = bytearray()
+    for filename, path in files:
+        data = Path(path).read_bytes()
+        body.extend(f"--{boundary}\r\n".encode("utf-8"))
+        body.extend(
+            f'Content-Disposition: form-data; name="files"; filename="{filename}"\r\n'.encode(
+                "utf-8"
+            )
+        )
+        body.extend(b"Content-Type: application/octet-stream\r\n\r\n")
+        body.extend(data)
+        body.extend(b"\r\n")
+    body.extend(f"--{boundary}--\r\n".encode("utf-8"))
+
+    req = Request(
+        f"{base}/api/upload",
+        data=bytes(body),
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    with urlopen(req, timeout=timeout) as response:
+        return json.load(response)
+
+
 def wait_ready(base: str, proc: subprocess.Popen, timeout: float = 25.0) -> None:
     deadline = time.time() + timeout
     last_error: Exception | None = None
@@ -73,6 +101,11 @@ def run(base: str, app_dir: Path, data_dir: Path) -> str:
     status, html, _ = get(base, "/")
     assert status == 200 and b"Spritemap to Funky" in html, "la página principal no cargó"
 
+    status, css, _ = get(base, "/style.css")
+    assert status == 200 and len(css) > 100, "style.css no se sirvió"
+    status, js, _ = get(base, "/app.js")
+    assert status == 200 and b"uploadFiles" in js, "app.js no se sirvió"
+
     lang = post(base, "lang", {"path": str(app_dir / "assets" / "lang" / "es.xml")})
     assert lang["ok"] and lang["strings"].get("btn_export") == "Exportar", "i18n roto"
 
@@ -91,12 +124,32 @@ def run(base: str, app_dir: Path, data_dir: Path) -> str:
     assert paths["anim_json"] and paths["atlas_json"] and paths["atlas_png"] and paths["xml"], paths
     assert len(scan["anims"]) == 11, f"se esperaban 11 animaciones, hay {len(scan['anims'])}"
 
+    upload = multipart_upload(
+        base,
+        [
+            ("Animation.json", data_dir / "sprite" / "gf" / "Animation.json"),
+            ("spritemap1.json", data_dir / "sprite" / "gf" / "spritemap1.json"),
+            ("spritemap1.png", data_dir / "sprite" / "gf" / "spritemap1.png"),
+            ("gf.xml", data_dir / "data" / "gf.xml"),
+        ],
+    )
+    assert upload["ok"] and len(upload["files"]) == 4, upload
+    uploaded_paths = [
+        f if isinstance(f, str) else f["path"] for f in upload["files"]
+    ]
+    uploaded_scan = post(base, "scan", {"paths": uploaded_paths})
+    assert uploaded_scan["ok"], uploaded_scan
+    paths = uploaded_scan["paths"]
+    assert paths["anim_json"] and paths["atlas_json"] and paths["atlas_png"] and paths["xml"], paths
+    anims = uploaded_scan["anims"]
+    assert len(anims) == 11, f"tras subir, se esperaban 11 animaciones, hay {len(anims)}"
+
     preview = post(base, "preview", {"atlas_json": paths["atlas_json"]})
     assert preview["ok"], preview
     assert preview["width"] > 0 and preview["height"] > 0, preview
     assert preview["image"].startswith("data:image/png;base64,"), "preview sin data URL"
 
-    cheer = next(a for a in scan["anims"] if a["name"] == "cheer")
+    cheer = next(a for a in anims if a["name"] == "cheer")
     started = post(
         base,
         "export_start",
@@ -133,9 +186,31 @@ def run(base: str, app_dir: Path, data_dir: Path) -> str:
     assert len(zip_data) > 100, "ZIP demasiado pequeño"
 
     return (
-        f"{len(scan['anims'])} animaciones, preview {preview['width']}x{preview['height']}, "
+        f"{len(anims)} animaciones, preview {preview['width']}x{preview['height']}, "
         f"{png.name} ({png.stat().st_size} bytes), ZIP {len(zip_data)} bytes"
     )
+
+
+def find_binary(app_dir: Path) -> Path | None:
+    names = ["spritemap_funky.exe", "spritemap_funky"]
+    for name in names:
+        p = app_dir / name
+        if p.is_file() and os.access(p, os.X_OK):
+            return p
+    roots = [app_dir / "target"]
+    env_target = os.environ.get("CARGO_TARGET_DIR", "").strip()
+    if env_target:
+        roots.insert(0, Path(env_target))
+    prefix = os.environ.get("PREFIX", "/data/data/com.termux/files/usr")
+    roots.append(Path(prefix) / "tmp" / "spritemap-to-funky-target")
+    for root in roots:
+        for profile in ("release", "debug"):
+            for name in names:
+                p = root / profile / name
+                if p.is_file() and os.access(p, os.X_OK):
+                    return p
+    found = shutil.which("spritemap_funky")
+    return Path(found) if found else None
 
 
 def main() -> int:
@@ -144,6 +219,7 @@ def main() -> int:
     parser.add_argument("--binary", help="ruta a spritemap_funky (si se omite, se autodetecta)")
     parser.add_argument("--app-dir", help="raíz de la app o paquete (por defecto, este repo)")
     parser.add_argument("--data-dir", help="carpeta source_test (por defecto, APP/source_test)")
+    parser.add_argument("--runner", choices=["python", "embedded"], default="python", help="python=ui/server.py, embedded=spritemap_funky ui")
     parser.add_argument("--keep-work", action="store_true", help="no borrar ui/.work")
     args = parser.parse_args()
 
@@ -155,8 +231,9 @@ def main() -> int:
         parser.error(f"no encuentro datos de prueba en {data_dir}")
 
     env = os.environ.copy()
+    binary = Path(args.binary).resolve() if args.binary else find_binary(app_dir)
     if args.binary:
-        env["SPRITEMAP_FUNKY_BIN"] = str(Path(args.binary).resolve())
+        env["SPRITEMAP_FUNKY_BIN"] = str(binary)
 
     port = args.port or free_port()
     base = f"http://127.0.0.1:{port}"
@@ -166,15 +243,19 @@ def main() -> int:
 
     log_path = Path(tempfile.gettempdir()) / f"spritemap_ui_smoke_{os.getpid()}.log"
     log_file = open(log_path, "w", encoding="utf-8")
+
+    if args.runner == "embedded":
+        if not binary:
+            parser.error("--runner embedded requiere --binary o un binario autodetectable")
+        cmd = [str(binary), "ui", "--host", "127.0.0.1", "--port", str(port), "--no-browser", "--work-dir", str(work_dir)]
+        cwd = str(app_dir)
+    else:
+        cmd = [sys.executable, str(app_dir / "ui" / "server.py"), "--port", str(port), "--no-browser"]
+        cwd = str(app_dir)
+
     proc = subprocess.Popen(
-        [
-            sys.executable,
-            str(app_dir / "ui" / "server.py"),
-            "--port",
-            str(port),
-            "--no-browser",
-        ],
-        cwd=str(app_dir),
+        cmd,
+        cwd=cwd,
         env=env,
         stdout=log_file,
         stderr=subprocess.STDOUT,

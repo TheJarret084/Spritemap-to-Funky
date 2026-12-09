@@ -22,4 +22,4 @@ fi
 
 echo
 echo "Binario: $BIN"
-echo "UI:      python3 ui/server.py"
+echo "UI:      $BIN ui"

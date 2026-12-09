@@ -10,8 +10,9 @@ Herramienta para convertir exportaciones de spritemap/timeline en assets listos 
 - Exportación de frames PNG por animación.
 - Exportación opcional a `.ase` usando Aseprite CLI.
 
-> **Estado actual:** la app de escritorio fue portada a **Rust + UI web local**
-> y vive en [`app/`](./app). Su documentación, build, CLI, protocolo JSON y
+> **Estado actual:** la app de escritorio fue portada a **Rust + UI web
+> embebida en un solo ejecutable** y vive en [`app/`](./app). Se usa con
+> `spritemap_funky ui`. Su documentación, build, CLI, protocolo JSON y
 > workflows de CI/release están en [`app/README.md`](./app/README.md). El resto
 > de este README describe la versión C++ original (conservada en
 > `app/legacy_cpp/`).
